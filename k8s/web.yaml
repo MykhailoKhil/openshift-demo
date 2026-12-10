@@ -1,0 +1,74 @@
+# Static web server (Apache httpd) with a page from a ConfigMap and an HTTPS route.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-html
+  labels:
+    app: web
+data:
+  index.html: |
+    <h1>Hello from a ConfigMap</h1>
+    <p>This page is managed in Git.</p>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      deployment: web
+  template:
+    metadata:
+      labels:
+        deployment: web
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: registry.access.redhat.com/ubi9/httpd-24:latest
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: html
+              mountPath: /var/www/html
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {cpu: 100m, memory: 128Mi}
+      volumes:
+        - name: html
+          configMap:
+            name: web-html
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  labels:
+    app: web
+spec:
+  selector:
+    deployment: web
+  ports:
+    - name: 8080-tcp
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: web
+  labels:
+    app: web
+spec:
+  to:
+    kind: Service
+    name: web
+  port:
+    targetPort: 8080-tcp
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

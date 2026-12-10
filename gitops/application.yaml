@@ -1,0 +1,25 @@
+# Argo CD watches overlays/local in your Git repo and keeps the cluster equal to it.
+# Replace repoURL with YOUR repo before applying.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-demo
+  namespace: openshift-gitops
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/MykhailoKhil/openshift-demo
+    targetRevision: main
+    path: overlays/local
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openshift-demo
+  syncPolicy:
+    automated:
+      prune: true        # delete what was removed from Git
+      selfHeal: true     # undo changes made by hand with oc
+  ignoreDifferences:
+    - group: route.openshift.io
+      kind: Route
+      jsonPointers:
+        - /spec/host     # OpenShift fills in the host name; don't treat it as drift

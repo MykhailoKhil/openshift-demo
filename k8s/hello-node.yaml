@@ -1,0 +1,135 @@
+# Node.js CRUD app built from source (S2I) and backed by PostgreSQL.
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: hello-node
+  labels:
+    app: hello-node
+spec:
+  lookupPolicy:
+    local: true             # lets the Deployment use the short name "hello-node:latest"
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: hello-node
+  labels:
+    app: hello-node
+spec:
+  source:
+    type: Git
+    git:
+      uri: https://github.com/sclorg/nodejs-ex
+      ref: master
+  strategy:
+    type: Source
+    sourceStrategy:
+      from:
+        kind: ImageStreamTag
+        namespace: openshift
+        name: nodejs:latest
+  output:
+    to:
+      kind: ImageStreamTag
+      name: hello-node:latest
+  triggers: []              # builds are started by the pipeline
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  labels:
+    app: hello-node
+data:
+  POSTGRESQL_SERVICE_HOST: postgresql
+  LOG_LEVEL: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello-node
+  labels:
+    app: hello-node
+spec:
+  # no "replicas" here: the HorizontalPodAutoscaler below owns the replica count
+  selector:
+    matchLabels:
+      deployment: hello-node
+  template:
+    metadata:
+      labels:
+        deployment: hello-node
+        app: hello-node
+    spec:
+      containers:
+        - name: hello-node
+          # Built image in the project's internal registry. Change "mikekhil-dev" if your project differs.
+          image: image-registry.openshift-image-registry.svc:5000/mikekhil-dev/hello-node:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: db-credentials
+          readinessProbe:
+            httpGet: {path: /ready, port: 8080}
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet: {path: /live, port: 8080}
+            initialDelaySeconds: 15
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 200m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hello-node
+  labels:
+    app: hello-node
+spec:
+  selector:
+    deployment: hello-node
+  ports:
+    - name: 8080-tcp
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: hello-node
+  labels:
+    app: hello-node
+spec:
+  to:
+    kind: Service
+    name: hello-node
+  port:
+    targetPort: 8080-tcp
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: hello-node
+  labels:
+    app: hello-node
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: hello-node
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50

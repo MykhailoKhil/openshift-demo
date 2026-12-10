@@ -1,0 +1,27 @@
+# A community operator installed for ONE namespace, to show the full OLM pattern:
+# Namespace -> OperatorGroup (which namespaces it watches) -> Subscription (what to install).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: grafana-demo
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: grafana-demo
+  namespace: grafana-demo
+spec:
+  targetNamespaces:
+    - grafana-demo
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: grafana-operator
+  namespace: grafana-demo
+spec:
+  channel: v5
+  name: grafana-operator
+  source: community-operators
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: Automatic

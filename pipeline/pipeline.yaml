@@ -1,0 +1,73 @@
+# CI/CD pipeline: clone this repo -> apply the manifests in k8s/ -> build the app -> roll it out.
+# Uses the standard tasks that OpenShift Pipelines ships in the openshift-pipelines namespace.
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: deploy-all
+spec:
+  params:
+    - name: git-url
+      type: string
+      description: URL of the Git repo that holds the k8s/ folder
+    - name: git-revision
+      type: string
+      default: main
+  workspaces:
+    - name: source
+  tasks:
+    - name: clone
+      taskRef:
+        resolver: cluster
+        params:
+          - {name: kind, value: task}
+          - {name: name, value: git-clone}
+          - {name: namespace, value: openshift-pipelines}
+      params:
+        - {name: URL, value: $(params.git-url)}
+        - {name: REVISION, value: $(params.git-revision)}
+      workspaces:
+        - {name: output, workspace: source}
+
+    - name: apply-manifests
+      runAfter: [clone]
+      taskRef:
+        resolver: cluster
+        params:
+          - {name: kind, value: task}
+          - {name: name, value: openshift-client}
+          - {name: namespace, value: openshift-pipelines}
+      params:
+        - name: SCRIPT
+          value: |
+            oc apply -k $(workspaces.manifest_dir.path)/k8s
+      workspaces:
+        - {name: manifest_dir, workspace: source}
+
+    - name: build-app
+      runAfter: [apply-manifests]
+      taskRef:
+        resolver: cluster
+        params:
+          - {name: kind, value: task}
+          - {name: name, value: openshift-client}
+          - {name: namespace, value: openshift-pipelines}
+      params:
+        - name: SCRIPT
+          value: |
+            oc start-build hello-node --wait --follow
+
+    - name: roll-out
+      runAfter: [build-app]
+      taskRef:
+        resolver: cluster
+        params:
+          - {name: kind, value: task}
+          - {name: name, value: openshift-client}
+          - {name: namespace, value: openshift-pipelines}
+      params:
+        - name: SCRIPT
+          value: |
+            oc rollout restart deployment/hello-node
+            oc rollout status deployment/hello-node --timeout=5m
+            oc rollout status deployment/web --timeout=5m
+            oc get route web hello-node

@@ -1,0 +1,7 @@
+# The project Argo CD deploys into. The label lets the default Argo CD instance manage it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openshift-demo
+  labels:
+    argocd.argoproj.io/managed-by: openshift-gitops

@@ -1,0 +1,22 @@
+# Start a run with:  oc create -f pipeline/pipelinerun.yaml
+# Replace the git-url value with YOUR repo before the first run.
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: deploy-all-
+spec:
+  pipelineRef:
+    name: deploy-all
+  params:
+    - name: git-url
+      value: https://github.com/YOUR-GITHUB-USER/openshift-demo
+    - name: git-revision
+      value: main
+  workspaces:
+    - name: source
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 1Gi

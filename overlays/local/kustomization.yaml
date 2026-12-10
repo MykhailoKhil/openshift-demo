@@ -1,0 +1,14 @@
+# The k8s/ manifests adapted for OpenShift Local, in the project "openshift-demo".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: openshift-demo
+resources:
+  - ../../k8s
+patches:
+  - target:
+      kind: Deployment
+      name: hello-node
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: image-registry.openshift-image-registry.svc:5000/openshift-demo/hello-node:latest

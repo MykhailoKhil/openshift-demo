@@ -1,0 +1,40 @@
+# A Custom Resource: you describe WHAT you want, the operator creates the deployment, service and route.
+# Apply only after the operator is installed: oc get csv -n grafana-demo  (PHASE = Succeeded)
+apiVersion: grafana.integreatly.org/v1beta1
+kind: Grafana
+metadata:
+  name: grafana
+  namespace: grafana-demo
+  labels:
+    dashboards: grafana
+spec:
+  route:
+    spec: {}                # empty spec = the operator creates a default Route
+  config:
+    log:
+      mode: console
+    auth:
+      disable_login_form: "false"
+    security:
+      admin_user: admin
+      admin_password: change-me   # demo only; use a Secret for anything real
+---
+# The operator turns this into a dashboard inside the Grafana instance above.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: hello-dashboard
+  namespace: grafana-demo
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  json: |
+    {
+      "title": "Hello from an operator",
+      "panels": [
+        {"type": "text", "title": "Note", "gridPos": {"x": 0, "y": 0, "w": 12, "h": 6},
+         "options": {"mode": "markdown", "content": "This dashboard was created from a **GrafanaDashboard** custom resource."}}
+      ],
+      "schemaVersion": 39
+    }
